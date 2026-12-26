@@ -249,7 +249,7 @@ export class CalendarEngine {
   }
 
   public getYearIndexInEra(years: number): number {
-    return years % this.yearsInEra;
+    return this.normalizeModulo(years, this.yearsInEra);
   }
 
   public getDaysIntoCurrentEra(era: number): number {
@@ -277,7 +277,7 @@ export class CalendarEngine {
   }
 
   public getMonthIndexInYear(month: number): number {
-    return month % this.getMonthsPerYear();
+    return this.normalizeModulo(month, this.getMonthsPerYear());
   }
 
   public getYearFromTotalMonths(months: number): number {
@@ -415,15 +415,10 @@ export class CalendarEngine {
     }
 
     if (delta.months) {
-      const monthsInYear = this.getMonthsPerYear();
       const totalMonths =
         this.getTotalMonthsBeforeYear(year) + month + delta.months;
       year = this.getYearFromTotalMonths(totalMonths);
       month = this.getMonthIndexInYear(totalMonths);
-      if (month < 0) {
-        month += monthsInYear;
-        year -= 1;
-      }
     }
 
     const { hpd, mph, spm, mps } = this.getTimeStructure();
@@ -505,7 +500,8 @@ export class CalendarEngine {
     const millisAbsolute = hourInMs + minuteInMs + secondInMs + millisecond;
 
     const millisPerDay = hpd * mph * spm * mps;
-    return (millisAbsolute / millisPerDay) * this.millisecondsPerDay;
+    // ratio is exactly 1 for 24-hour days, so no precision is lost
+    return millisAbsolute * (this.millisecondsPerDay / millisPerDay);
   }
 
   private getTimePartsFromMilliseconds(ms: number) {

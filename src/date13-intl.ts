@@ -85,13 +85,26 @@ export class Date13TimeFormat {
     const parts: Intl.DateTimeFormatPart[] = [];
 
     const { year, month, date, hour, minute, second } =
-      CalendarEngine.Ordo13.toDateParts(dateParam.getTime());
+      CalendarEngine.Ordo13.toDateParts(
+        Date13TimeFormat.getZonedTimestamp(dateParam.getTime(), opts.timeZone)
+      );
 
     const locale = this.locale;
     const useGenitive = Date13TimeFormat.isGenitiveOrder(opts);
 
     const pushLiteral = (val: string = " ") =>
       parts.push({ type: "literal", value: val });
+
+    const timeParts: Intl.DateTimeFormatPart[] = [];
+    const pushTimePart = (
+      type: Intl.DateTimeFormatPartTypes,
+      value: string
+    ) => {
+      if (timeParts.length > 0) {
+        timeParts.push({ type: "literal", value: ":" });
+      }
+      timeParts.push({ type, value });
+    };
 
     // TODO opts.era, opts.numberingSystem, opts.timeZoneName
 
@@ -132,18 +145,20 @@ export class Date13TimeFormat {
       const yearStr =
         opts.year === "2-digit" ? String(year).slice(-2) : String(year);
       parts.push({ type: "year", value: yearStr });
+      pushLiteral();
     }
 
     // hour
     if (opts.hour) {
-      const hourVal = opts.hour12 ? utils.get12HourFormat(hour) : hour;
+      const hourVal = opts.hour12
+        ? utils.get12HourFormat(hour).hours12
+        : hour;
 
       const hourStr =
         opts.hour === "2-digit"
           ? utils.pad(hourVal, "start", 2, "0")
           : String(hourVal);
-      parts.push({ type: "hour", value: hourStr });
-      pushLiteral();
+      pushTimePart("hour", hourStr);
     }
 
     // minute
@@ -152,8 +167,7 @@ export class Date13TimeFormat {
         opts.minute === "2-digit"
           ? utils.pad(minute, "start", 2, "0")
           : String(minute);
-      parts.push({ type: "minute", value: minuteStr });
-      pushLiteral();
+      pushTimePart("minute", minuteStr);
     }
 
     // second
@@ -162,8 +176,20 @@ export class Date13TimeFormat {
         opts.second === "2-digit"
           ? utils.pad(second, "start", 2, "0")
           : String(second);
-      parts.push({ type: "second", value: secondStr });
+      pushTimePart("second", secondStr);
+    }
+
+    if (timeParts.length > 0) {
+      parts.push(...timeParts);
       pushLiteral();
+    }
+
+    // day period
+    if (opts.hour && opts.hour12) {
+      parts.push({
+        type: "dayPeriod",
+        value: Date13TimeFormat.getDayPeriod(locale, hour),
+      });
     }
 
     // remove last space
@@ -178,36 +204,29 @@ export class Date13TimeFormat {
     const startParts = this.formatToParts(start);
     const endParts = this.formatToParts(end);
 
-    const parts: Date13RangeFormatPart[] = [];
+    const withSource = (
+      parts: Intl.DateTimeFormatPart[],
+      source: Date13RangeFormatPart["source"]
+    ): Date13RangeFormatPart[] => parts.map((part) => ({ ...part, source }));
 
-    // find the point of divergence
-    let i = 0;
-    while (
-      i < startParts.length &&
-      i < endParts.length &&
-      startParts[i].value === endParts[i].value &&
-      startParts[i].type === endParts[i].type
-    ) {
-      parts.push({ ...startParts[i], source: "shared" });
-      i++;
+    if (Date13TimeFormat.isSameParts(startParts, endParts)) {
+      return withSource(startParts, "shared");
     }
 
-    // if there are still different parts, insert a separator
-    if (i < startParts.length || i < endParts.length) {
-      parts.push({ type: "literal", value: " – ", source: "shared" });
-    }
+    // only the whole date can be shared: "5 January 10:05 – 10:30",
+    // otherwise the range is ambiguous: "5 January 2025 – 2026", "10:05 – 30"
+    const startDate = Date13TimeFormat.getPartsBeforeTime(startParts);
+    const endDate = Date13TimeFormat.getPartsBeforeTime(endParts);
+    const sharedLength = Date13TimeFormat.isSameParts(startDate, endDate)
+      ? startDate.length
+      : 0;
 
-    // add unique parts for start
-    for (let j = i; j < startParts.length; j++) {
-      parts.push({ ...startParts[j], source: "startRange" });
-    }
-
-    // add unique parts for end
-    for (let j = i; j < endParts.length; j++) {
-      parts.push({ ...endParts[j], source: "endRange" });
-    }
-
-    return parts;
+    return [
+      ...withSource(startParts.slice(0, sharedLength), "shared"),
+      ...withSource(startParts.slice(sharedLength), "startRange"),
+      { type: "literal", value: " – ", source: "shared" },
+      ...withSource(endParts.slice(sharedLength), "endRange"),
+    ];
   }
 
   /* static */
@@ -223,6 +242,28 @@ export class Date13TimeFormat {
         available.includes(lower.split("-")[0]) // base locale match
       );
     });
+  }
+
+  private static isSameParts(
+    a: Intl.DateTimeFormatPart[],
+    b: Intl.DateTimeFormatPart[]
+  ): boolean {
+    return (
+      a.length === b.length &&
+      a.every(
+        (part, i) => part.type === b[i].type && part.value === b[i].value
+      )
+    );
+  }
+
+  private static getPartsBeforeTime(
+    parts: Intl.DateTimeFormatPart[]
+  ): Intl.DateTimeFormatPart[] {
+    const timeIndex = parts.findIndex((part) =>
+      ["hour", "minute", "second", "dayPeriod"].includes(part.type)
+    );
+
+    return timeIndex === -1 ? parts : parts.slice(0, timeIndex);
   }
 
   private static isGenitiveOrder(
@@ -241,6 +282,57 @@ export class Date13TimeFormat {
 
     // day before month → genitive
     return dayIndex < monthIndex;
+  }
+
+  /**
+   * Shifts timestamp, so its UTC date parts are equal to the date parts in the time zone.
+   * Milliseconds are dropped, because they are not formatted.
+   */
+  private static getZonedTimestamp(
+    timestampMs: number,
+    timeZone: string
+  ): number {
+    const parts = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
+      timeZone,
+      era: "short",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+      hour12: false,
+    }).formatToParts(new Date(timestampMs));
+
+    const getValue = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((part) => part.type === type)?.value ?? "";
+    const getNumber = (type: Intl.DateTimeFormatPartTypes) =>
+      Number(getValue(type));
+
+    // 1 BC is the year 0
+    const year =
+      getValue("era") === "BC" ? 1 - getNumber("year") : getNumber("year");
+
+    const zoned = new Date(0);
+    zoned.setUTCFullYear(year, getNumber("month") - 1, getNumber("day"));
+
+    return zoned.setUTCHours(
+      getNumber("hour") % 24, // midnight can be formatted as 24
+      getNumber("minute"),
+      getNumber("second")
+    );
+  }
+
+  private static getDayPeriod(locale: string, hour: number): string {
+    const dayPeriod = new Intl.DateTimeFormat(locale, {
+      hour: "numeric",
+      hour12: true,
+      timeZone: "UTC",
+    })
+      .formatToParts(new Date(Date.UTC(constants.unixEpochYear, 0, 1, hour)))
+      .find((part) => part.type === "dayPeriod");
+
+    return dayPeriod?.value ?? utils.get12HourFormat(hour).period;
   }
 
   private static getMonthNames(
@@ -262,7 +354,7 @@ export class Date13TimeFormat {
   ): string {
     const localeConfig = Date13Dictionary.getMonth13Locale(locale);
 
-    const digit = constants.monthsInYear13 + 1;
+    const digit = constants.monthsInYear13;
 
     if (format === "short") {
       return localeConfig.short;

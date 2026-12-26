@@ -43,20 +43,18 @@ Alternatively avaliable:
 import { Date13 } from 'date13';
 
 // Example: 0-based month index
-const date1 = new Date13(2024, 11, 1); // December 1, 2024
-// standard iso format
-// for compatibility
-console.log(date1.toISOString()); // "2024-12-01T00:00:00.000Z"
+const date1 = new Date13(Date13.UTC(2024, 11, 1)); // 1st day of the 12th month of 2024
 // date13 iso format
-console.log(Date13.toDate13ISOString(date1)); // "2024-11-01T00:00:00.000Z"
+console.log(date1.toISOString()); // "2024-12-01T00:00:00.000Z"
+// standard iso format
+console.log(date1.toGregorian().toISOString()); // "2024-11-04T00:00:00.000Z"
 
 // Example: 13th month is index 12
-const date2 = new Date13(2024, 12, 1); // 13th month of 2024
-// standard iso format
-// is overflowed to next year
-console.log(date2.toISOString()); // "2025-01-01T00:00:00.000Z"
+const date2 = new Date13(Date13.UTC(2024, 12, 1)); // 1st day of the 13th month of 2024
 // date13 iso format
-console.log(Date13.toDate13ISOString(date2)); // "2024-13-01T00:00:00.000Z"
+console.log(date2.toISOString()); // "2024-13-01T00:00:00.000Z"
+// standard iso format
+console.log(date2.toGregorian().toISOString()); // "2024-12-02T00:00:00.000Z"
 ```
 
 #### browser
@@ -84,15 +82,18 @@ constructor(year: number, month: number, day: number, hour?: number, minute?: nu
 getUTCDate(): number; // get date (1-28 for 12 months, 1-29/30 for 13th month)
 getUTCMonth(): number; // get 0-based month (0-12)
 getUTCFullYear(): number; // get year
-toISOString(): string; // convert to ISO 8601 format (same as standard Date)
-toString(): string; // convert to string (same as standard Date)
+getQuarter(): number; // get quarter (1-4), 13th month belongs to the 4th quarter
+isValid(): boolean; // check that date is valid
+toISOString(): string; // convert to date13 pseudo-iso format, use toGregorian() to get the standard one
+toString(): string; // convert to string with date13 month names
+toGregorian(): Date; // convert to standard Date
 ... other `Date` interface methods
 ```
 
 ### Date13 static methods
 ```javascript
-Date13.now(): Date13; // get current timestamp
-Date13.parse(dateString: string): Date13; // parse date string to timestamp
+Date13.now(): number; // get current timestamp
+Date13.parse(dateString: string): number; // parse date13 pseudo-iso string to timestamp
 Date13.fromDate(date: Date | Date13): Date13; // create date from standard Date
 Date13.fromUnixMilliseconds(milliseconds: number): Date13; // create date from unix milliseconds
 Date13.fromUnixSeconds(seconds: number): Date13; // create date from unix seconds
