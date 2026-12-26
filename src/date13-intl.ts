@@ -204,36 +204,29 @@ export class Date13TimeFormat {
     const startParts = this.formatToParts(start);
     const endParts = this.formatToParts(end);
 
-    const parts: Date13RangeFormatPart[] = [];
+    const withSource = (
+      parts: Intl.DateTimeFormatPart[],
+      source: Date13RangeFormatPart["source"]
+    ): Date13RangeFormatPart[] => parts.map((part) => ({ ...part, source }));
 
-    // find the point of divergence
-    let i = 0;
-    while (
-      i < startParts.length &&
-      i < endParts.length &&
-      startParts[i].value === endParts[i].value &&
-      startParts[i].type === endParts[i].type
-    ) {
-      parts.push({ ...startParts[i], source: "shared" });
-      i++;
+    if (Date13TimeFormat.isSameParts(startParts, endParts)) {
+      return withSource(startParts, "shared");
     }
 
-    // if there are still different parts, insert a separator
-    if (i < startParts.length || i < endParts.length) {
-      parts.push({ type: "literal", value: " – ", source: "shared" });
-    }
+    // only the whole date can be shared: "5 January 10:05 – 10:30",
+    // otherwise the range is ambiguous: "5 January 2025 – 2026", "10:05 – 30"
+    const startDate = Date13TimeFormat.getPartsBeforeTime(startParts);
+    const endDate = Date13TimeFormat.getPartsBeforeTime(endParts);
+    const sharedLength = Date13TimeFormat.isSameParts(startDate, endDate)
+      ? startDate.length
+      : 0;
 
-    // add unique parts for start
-    for (let j = i; j < startParts.length; j++) {
-      parts.push({ ...startParts[j], source: "startRange" });
-    }
-
-    // add unique parts for end
-    for (let j = i; j < endParts.length; j++) {
-      parts.push({ ...endParts[j], source: "endRange" });
-    }
-
-    return parts;
+    return [
+      ...withSource(startParts.slice(0, sharedLength), "shared"),
+      ...withSource(startParts.slice(sharedLength), "startRange"),
+      { type: "literal", value: " – ", source: "shared" },
+      ...withSource(endParts.slice(sharedLength), "endRange"),
+    ];
   }
 
   /* static */
@@ -249,6 +242,28 @@ export class Date13TimeFormat {
         available.includes(lower.split("-")[0]) // base locale match
       );
     });
+  }
+
+  private static isSameParts(
+    a: Intl.DateTimeFormatPart[],
+    b: Intl.DateTimeFormatPart[]
+  ): boolean {
+    return (
+      a.length === b.length &&
+      a.every(
+        (part, i) => part.type === b[i].type && part.value === b[i].value
+      )
+    );
+  }
+
+  private static getPartsBeforeTime(
+    parts: Intl.DateTimeFormatPart[]
+  ): Intl.DateTimeFormatPart[] {
+    const timeIndex = parts.findIndex((part) =>
+      ["hour", "minute", "second", "dayPeriod"].includes(part.type)
+    );
+
+    return timeIndex === -1 ? parts : parts.slice(0, timeIndex);
   }
 
   private static isGenitiveOrder(

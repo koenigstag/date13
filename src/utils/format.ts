@@ -6,10 +6,10 @@ export function getReplacersFromDate (date: Date) {
 
   const replacers = {
     yyyy () {
-      return date.getUTCFullYear();
+      return formatIsoYear(date.getUTCFullYear());
     },
     YYYY () {
-      return date.getUTCFullYear();
+      return this.yyyy();
     },
     MM () {
       return padStart_2_0(this.M());
@@ -76,6 +76,17 @@ export function getReplacersFromDate (date: Date) {
   };
 
   return replacers;
+}
+
+/** 4 digits, or a sign and 6 digits for years outside of 0-9999, same as in Date */
+function formatIsoYear (year: number): string {
+  if (year >= 0 && year <= 9999) {
+    return utils.pad(year, 'start', 4, '0');
+  }
+
+  const sign = year < 0 ? '-' : '+';
+
+  return sign + utils.pad(Math.abs(year), 'start', 6, '0');
 }
 
 export function formatDate (date: Date, format: string) {

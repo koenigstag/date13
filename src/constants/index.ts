@@ -22,7 +22,7 @@ const constants = {
   unixEpochWeekday: 4, // Thursday
 
   // utils
-  isoRegexp: /^\d{4}-\d{1,2}-\d{1,2}/i,
+  isoRegexp: /^(?:\d{4}|[+-]\d{6})-\d{1,2}-\d{1,2}/i,
   isoPattern: 'yyyy-MM-ddTHH:mm:ss.SSSZ',
 } as const;
 

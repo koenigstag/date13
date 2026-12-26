@@ -136,4 +136,56 @@ describe("calendar engine tests", () => {
       }
     }
   });
+
+  it("should convert negative years same as Date", () => {
+    const calendarEngine = CalendarEngine.Gregorian;
+
+    for (const year of [0, -1, -4, -100, -399, -400, -401, -2000]) {
+      for (const month of [0, 1, 11]) {
+        const expected = new Date(0).setUTCFullYear(year, month, 15);
+        const dateParts: DateParts = {
+          calendar: "gregorian",
+          year,
+          month,
+          date: 15,
+          hour: 0,
+          minute: 0,
+          second: 0,
+          millisecond: 0,
+        };
+
+        expect(calendarEngine.fromDateParts(dateParts)).toBe(expected);
+        expect(calendarEngine.toDateParts(expected)).toEqual(dateParts);
+      }
+    }
+  });
+
+  it.each([
+    [0, 0, -1, -1, 12],
+    [-1, 5, 1, -1, 6],
+    [-1, 12, 1, 0, 0],
+    [-1, 0, -1, -2, 12],
+    [-2, 3, 13, -1, 3],
+    [2025, 0, -1, 2024, 12],
+    [2025, 12, 1, 2026, 0],
+  ])(
+    "should move year %i month %i by %i months",
+    (year, month, months, expectedYear, expectedMonth) => {
+      const calendarEngine = CalendarEngine.Ordo13;
+      const timestamp = calendarEngine.fromDateParts({
+        calendar: "ordo13",
+        year,
+        month,
+        date: 5,
+        hour: 0,
+        minute: 0,
+        second: 0,
+        millisecond: 0,
+      });
+
+      expect(
+        calendarEngine.toDateParts(calendarEngine.add(timestamp, { months }))
+      ).toMatchObject({ year: expectedYear, month: expectedMonth, date: 5 });
+    }
+  );
 });

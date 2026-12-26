@@ -249,7 +249,7 @@ export class CalendarEngine {
   }
 
   public getYearIndexInEra(years: number): number {
-    return years % this.yearsInEra;
+    return this.normalizeModulo(years, this.yearsInEra);
   }
 
   public getDaysIntoCurrentEra(era: number): number {
@@ -277,7 +277,7 @@ export class CalendarEngine {
   }
 
   public getMonthIndexInYear(month: number): number {
-    return month % this.getMonthsPerYear();
+    return this.normalizeModulo(month, this.getMonthsPerYear());
   }
 
   public getYearFromTotalMonths(months: number): number {
@@ -415,15 +415,10 @@ export class CalendarEngine {
     }
 
     if (delta.months) {
-      const monthsInYear = this.getMonthsPerYear();
       const totalMonths =
         this.getTotalMonthsBeforeYear(year) + month + delta.months;
       year = this.getYearFromTotalMonths(totalMonths);
       month = this.getMonthIndexInYear(totalMonths);
-      if (month < 0) {
-        month += monthsInYear;
-        year -= 1;
-      }
     }
 
     const { hpd, mph, spm, mps } = this.getTimeStructure();
