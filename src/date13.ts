@@ -135,7 +135,7 @@ export class Date13 extends DateAPI {
    * @returns {string} Date13 string representation
    */
   public toString(): string {
-    if (this.isValid()) {
+    if (!this.isValid()) {
       return "Invalid Date";
     }
 
@@ -156,7 +156,7 @@ export class Date13 extends DateAPI {
    * @returns {string} Date13 string representation
    */
   public toDateString(): string {
-    if (this.isValid()) {
+    if (!this.isValid()) {
       return "Invalid Date";
     }
 
@@ -168,7 +168,7 @@ export class Date13 extends DateAPI {
    * @returns {string} Date13 string representation
    */
   public toTimeString(): string {
-    if (this.isValid()) {
+    if (!this.isValid()) {
       return "Invalid Date";
     }
 
@@ -180,7 +180,7 @@ export class Date13 extends DateAPI {
    * @returns {string} Date13 string representation
    */
   public toUTCString(): string {
-    if (this.isValid()) {
+    if (!this.isValid()) {
       return "Invalid Date";
     }
 
@@ -195,7 +195,7 @@ export class Date13 extends DateAPI {
     locales?: string | readonly string[],
     options?: Intl.DateTimeFormatOptions
   ): string {
-    if (this.isValid()) {
+    if (!this.isValid()) {
       return "Invalid Date";
     }
 
@@ -215,7 +215,7 @@ export class Date13 extends DateAPI {
     locales?: string | string[],
     options?: Intl.DateTimeFormatOptions
   ): string {
-    if (this.isValid()) {
+    if (!this.isValid()) {
       return "Invalid Date";
     }
 
@@ -235,7 +235,7 @@ export class Date13 extends DateAPI {
     locales?: string | readonly string[],
     options?: Intl.DateTimeFormatOptions
   ): string {
-    if (this.isValid()) {
+    if (!this.isValid()) {
       return "Invalid Date";
     }
 
@@ -259,7 +259,8 @@ export class Date13 extends DateAPI {
   public getQuarter(): number {
     const utcMonth = this.getUTCMonth();
 
-    return Math.floor(utcMonth / constants.monthsInYear13 / 4) + 1;
+    // 3 months each, the 13th month belongs to the last quarter
+    return Math.min(Math.floor(utcMonth / 3) + 1, 4);
   }
 
   /**
@@ -371,7 +372,7 @@ export class Date13 extends DateAPI {
 
     let milis = Date13.UTC(
       year,
-      month - 1,
+      month,
       date,
       hours,
       minutes,
@@ -379,15 +380,21 @@ export class Date13 extends DateAPI {
       milliseconds
     );
 
-    if (!z) {
-      const d13 = new Date13();
-      milis = d13.calculateLocalFromUTCTimestamp(
-        milis,
-        d13.getDefaultTimezoneOffset()
-      );
+    // same as in Date: only date with time and without Z is local
+    if (!z && h !== undefined) {
+      milis = this.convertLocalToUTC(milis);
     }
 
     return new Date13(milis);
+  }
+
+  /**
+   * @description Convert Date13 ISO string to Date13 instance
+   * @param {string} str Date13-ISO string
+   * @returns {Date13} Date13 instance
+   */
+  public static fromDate13ISOString(str: string): Date13 {
+    return new Date13().fromDate13ISOString(str);
   }
 
   /**

@@ -128,4 +128,12 @@ describe("calendar engine tests", () => {
     const expectedDate = new Date("2021-03-01T12:00:00Z").getTime();
     expect(parsedDate).toEqual(expectedDate);
   });
+
+  it("should not lose precision near the unix epoch", () => {
+    for (const ts of [43974139, 52460435, -28717046, -30030769]) {
+      for (const engine of [CalendarEngine.Gregorian, CalendarEngine.Ordo13]) {
+        expect(engine.fromDateParts(engine.toDateParts(ts))).toBe(ts);
+      }
+    }
+  });
 });

@@ -2,8 +2,7 @@ import utils from '.';
 
 export function getReplacersFromDate (date: Date) {
   const padStart_2_0 = (val: any) => utils.pad(val, 'start', 2, '0');
-  const padEnd_2_0 = (val: any) => utils.pad(val, 'end', 2, '0');
-  const padEnd_3_0 = (val: any) => utils.pad(val, 'end', 3, '0');
+  const padStart_3_0 = (val: any) => utils.pad(val, 'start', 3, '0');
 
   const replacers = {
     yyyy () {
@@ -66,10 +65,10 @@ export function getReplacersFromDate (date: Date) {
       return date.getUTCMilliseconds();
     },
     SSS () {
-      return padEnd_3_0(this.milis());
+      return padStart_3_0(this.milis());
     },
     SS () {
-      return padEnd_2_0(Math.floor(this.milis() / 10));
+      return padStart_2_0(Math.floor(this.milis() / 10));
     },
     S () {
       return Math.floor(this.milis() / 100);

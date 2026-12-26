@@ -505,7 +505,8 @@ export class CalendarEngine {
     const millisAbsolute = hourInMs + minuteInMs + secondInMs + millisecond;
 
     const millisPerDay = hpd * mph * spm * mps;
-    return (millisAbsolute / millisPerDay) * this.millisecondsPerDay;
+    // ratio is exactly 1 for 24-hour days, so no precision is lost
+    return millisAbsolute * (this.millisecondsPerDay / millisPerDay);
   }
 
   private getTimePartsFromMilliseconds(ms: number) {

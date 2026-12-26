@@ -9,13 +9,13 @@ import { DateParts } from './types';
  */
 export class DateAPI {
   protected utcTimestampMilliseconds: number = NaN;
-  protected timezoneOffsetMinutes: number = 0;
+  /** Fixed offset, system time zone is used when it is not set */
+  protected timezoneOffsetMinutes: number | undefined = undefined;
 
   protected utcDatePartsCache: DateParts;
   protected localDatePartsCache: DateParts;
 
   constructor (...params: (number | string | undefined | Date)[]) {
-    this.timezoneOffsetMinutes = this.getDefaultTimezoneOffset();
     this.utcTimestampMilliseconds = this.getTimestampFromConstructorParams(
       ...params
     );
@@ -76,11 +76,10 @@ export class DateAPI {
   }
 
   public getTimezoneOffset () {
-    if (typeof this.timezoneOffsetMinutes !== 'number') {
-      this.timezoneOffsetMinutes = this.getDefaultTimezoneOffset();
-    }
-
-    return this.timezoneOffsetMinutes;
+    return (
+      this.timezoneOffsetMinutes ??
+      this.getDefaultTimezoneOffset(this.getTime())
+    );
   }
 
   public getDay (): number {
@@ -187,7 +186,7 @@ export class DateAPI {
 
   public setDate (date: number): number {
     const dateParts = this.toDateParts();
-    const timestamp = this.getTimestampFromDateParts({
+    const timestamp = this.getTimestampFromLocalDateParts({
       ...dateParts,
       date: date ?? dateParts.date,
     });
@@ -209,7 +208,7 @@ export class DateAPI {
 
   public setMonth (month: number): number {
     const dateParts = this.toDateParts();
-    const timestamp = this.getTimestampFromDateParts({
+    const timestamp = this.getTimestampFromLocalDateParts({
       ...dateParts,
       month: month ?? dateParts.month,
     });
@@ -231,7 +230,7 @@ export class DateAPI {
 
   public setFullYear (year: number): number {
     const dateParts = this.toDateParts();
-    const timestamp = this.getTimestampFromDateParts({
+    const timestamp = this.getTimestampFromLocalDateParts({
       ...dateParts,
       year: year ?? dateParts.year,
     });
@@ -267,7 +266,7 @@ export class DateAPI {
     miliseconds?: number
   ): number {
     const dateParts = this.toDateParts();
-    const timestamp = this.getTimestampFromDateParts({
+    const timestamp = this.getTimestampFromLocalDateParts({
       ...dateParts,
       hour: hours ?? dateParts.hour,
       minute: minutes ?? dateParts.minute,
@@ -304,7 +303,7 @@ export class DateAPI {
     miliseconds?: number
   ): number {
     const dateParts = this.toDateParts();
-    const timestamp = this.getTimestampFromDateParts({
+    const timestamp = this.getTimestampFromLocalDateParts({
       ...dateParts,
       minute: minutes ?? dateParts.minute,
       second: seconds ?? dateParts.second,
@@ -334,7 +333,7 @@ export class DateAPI {
 
   public setSeconds (seconds: number, miliseconds?: number): number {
     const dateParts = this.toDateParts();
-    const timestamp = this.getTimestampFromDateParts({
+    const timestamp = this.getTimestampFromLocalDateParts({
       ...dateParts,
       second: seconds ?? dateParts.second,
       millisecond: miliseconds ?? dateParts.millisecond,
@@ -358,7 +357,7 @@ export class DateAPI {
 
   public setMilliseconds (miliseconds: number): number {
     const dateParts = this.toDateParts();
-    const timestamp = this.getTimestampFromDateParts({
+    const timestamp = this.getTimestampFromLocalDateParts({
       ...dateParts,
       millisecond: miliseconds ?? dateParts.millisecond,
     });
@@ -424,7 +423,7 @@ export class DateAPI {
   /* custom */
 
   public isValid(): boolean {
-    return isNaN(this.getTime());
+    return !isNaN(this.getTime());
   }
 
   public toDateParts (): DateParts {
@@ -455,10 +454,7 @@ export class DateAPI {
   }
 
   protected getLocalTime () {
-    return this.calculateLocalFromUTCTimestamp(
-      this.utcTimestampMilliseconds,
-      this.getTimezoneOffset()
-    );
+    return this.convertUTCToLocal(this.getTime());
   }
 
   protected getTimestampFromConstructorParams (...params: any[]): number {
@@ -526,12 +522,7 @@ export class DateAPI {
         param7
       );
 
-      const localTimestampMs = this.calculateUTCFromLocalTimestamp(
-        timestampMs,
-        this.getDefaultTimezoneOffset()
-      );
-
-      return localTimestampMs;
+      return this.convertLocalToUTC(timestampMs);
     }
 
     // cannot convert params to timestamp
@@ -589,6 +580,12 @@ export class DateAPI {
     );
   }
 
+  protected getTimestampFromLocalDateParts (
+    dateParts: Partial<DateParts>
+  ): number {
+    return this.convertLocalToUTC(this.getTimestampFromDateParts(dateParts));
+  }
+
   /* utils */
 
   protected getTimezoneOffsetInMilliseconds (): number {
@@ -597,10 +594,56 @@ export class DateAPI {
     return this.minutesToMilliseconds(timezoneOffset);
   }
 
-  protected getDefaultTimezoneOffset (): number {
-    const date = new Date();
+  /** System offset at the given moment, it can differ in summer and winter */
+  protected getDefaultTimezoneOffset (timestampMs: number = Date.now()): number {
+    return new Date(timestampMs).getTimezoneOffset();
+  }
 
-    return date.getTimezoneOffset();
+  protected convertUTCToLocal (timestampMs: number): number {
+    if (this.timezoneOffsetMinutes !== undefined) {
+      return this.calculateLocalFromUTCTimestamp(
+        timestampMs,
+        this.timezoneOffsetMinutes
+      );
+    }
+
+    const date = new Date(timestampMs);
+    const local = new Date(0);
+
+    local.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+
+    return local.setUTCHours(
+      date.getHours(),
+      date.getMinutes(),
+      date.getSeconds(),
+      date.getMilliseconds()
+    );
+  }
+
+  /** Native Date is used to resolve hours skipped or repeated by DST change */
+  protected convertLocalToUTC (timestampMs: number): number {
+    if (this.timezoneOffsetMinutes !== undefined) {
+      return this.calculateUTCFromLocalTimestamp(
+        timestampMs,
+        this.timezoneOffsetMinutes
+      );
+    }
+
+    const local = new Date(timestampMs);
+    const date = new Date(0);
+
+    date.setFullYear(
+      local.getUTCFullYear(),
+      local.getUTCMonth(),
+      local.getUTCDate()
+    );
+
+    return date.setHours(
+      local.getUTCHours(),
+      local.getUTCMinutes(),
+      local.getUTCSeconds(),
+      local.getUTCMilliseconds()
+    );
   }
 
   protected minutesToMilliseconds (timezoneOffsetMinutes: number): number {

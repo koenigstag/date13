@@ -132,11 +132,14 @@ export class Date13TimeFormat {
       const yearStr =
         opts.year === "2-digit" ? String(year).slice(-2) : String(year);
       parts.push({ type: "year", value: yearStr });
+      pushLiteral();
     }
 
     // hour
     if (opts.hour) {
-      const hourVal = opts.hour12 ? utils.get12HourFormat(hour) : hour;
+      const hourVal = opts.hour12
+        ? utils.get12HourFormat(hour).hours12
+        : hour;
 
       const hourStr =
         opts.hour === "2-digit"
@@ -164,6 +167,14 @@ export class Date13TimeFormat {
           : String(second);
       parts.push({ type: "second", value: secondStr });
       pushLiteral();
+    }
+
+    // day period
+    if (opts.hour && opts.hour12) {
+      parts.push({
+        type: "dayPeriod",
+        value: Date13TimeFormat.getDayPeriod(locale, hour),
+      });
     }
 
     // remove last space
@@ -243,6 +254,18 @@ export class Date13TimeFormat {
     return dayIndex < monthIndex;
   }
 
+  private static getDayPeriod(locale: string, hour: number): string {
+    const dayPeriod = new Intl.DateTimeFormat(locale, {
+      hour: "numeric",
+      hour12: true,
+      timeZone: "UTC",
+    })
+      .formatToParts(new Date(Date.UTC(constants.unixEpochYear, 0, 1, hour)))
+      .find((part) => part.type === "dayPeriod");
+
+    return dayPeriod?.value ?? utils.get12HourFormat(hour).period;
+  }
+
   private static getMonthNames(
     locale: string,
     format: Intl.DateTimeFormatOptions["month"] = "long",
@@ -262,7 +285,7 @@ export class Date13TimeFormat {
   ): string {
     const localeConfig = Date13Dictionary.getMonth13Locale(locale);
 
-    const digit = constants.monthsInYear13 + 1;
+    const digit = constants.monthsInYear13;
 
     if (format === "short") {
       return localeConfig.short;
