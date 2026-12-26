@@ -85,13 +85,26 @@ export class Date13TimeFormat {
     const parts: Intl.DateTimeFormatPart[] = [];
 
     const { year, month, date, hour, minute, second } =
-      CalendarEngine.Ordo13.toDateParts(dateParam.getTime());
+      CalendarEngine.Ordo13.toDateParts(
+        Date13TimeFormat.getZonedTimestamp(dateParam.getTime(), opts.timeZone)
+      );
 
     const locale = this.locale;
     const useGenitive = Date13TimeFormat.isGenitiveOrder(opts);
 
     const pushLiteral = (val: string = " ") =>
       parts.push({ type: "literal", value: val });
+
+    const timeParts: Intl.DateTimeFormatPart[] = [];
+    const pushTimePart = (
+      type: Intl.DateTimeFormatPartTypes,
+      value: string
+    ) => {
+      if (timeParts.length > 0) {
+        timeParts.push({ type: "literal", value: ":" });
+      }
+      timeParts.push({ type, value });
+    };
 
     // TODO opts.era, opts.numberingSystem, opts.timeZoneName
 
@@ -145,8 +158,7 @@ export class Date13TimeFormat {
         opts.hour === "2-digit"
           ? utils.pad(hourVal, "start", 2, "0")
           : String(hourVal);
-      parts.push({ type: "hour", value: hourStr });
-      pushLiteral();
+      pushTimePart("hour", hourStr);
     }
 
     // minute
@@ -155,8 +167,7 @@ export class Date13TimeFormat {
         opts.minute === "2-digit"
           ? utils.pad(minute, "start", 2, "0")
           : String(minute);
-      parts.push({ type: "minute", value: minuteStr });
-      pushLiteral();
+      pushTimePart("minute", minuteStr);
     }
 
     // second
@@ -165,7 +176,11 @@ export class Date13TimeFormat {
         opts.second === "2-digit"
           ? utils.pad(second, "start", 2, "0")
           : String(second);
-      parts.push({ type: "second", value: secondStr });
+      pushTimePart("second", secondStr);
+    }
+
+    if (timeParts.length > 0) {
+      parts.push(...timeParts);
       pushLiteral();
     }
 
@@ -252,6 +267,45 @@ export class Date13TimeFormat {
 
     // day before month → genitive
     return dayIndex < monthIndex;
+  }
+
+  /**
+   * Shifts timestamp, so its UTC date parts are equal to the date parts in the time zone.
+   * Milliseconds are dropped, because they are not formatted.
+   */
+  private static getZonedTimestamp(
+    timestampMs: number,
+    timeZone: string
+  ): number {
+    const parts = new Intl.DateTimeFormat("en-US-u-ca-gregory-nu-latn", {
+      timeZone,
+      era: "short",
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      second: "numeric",
+      hour12: false,
+    }).formatToParts(new Date(timestampMs));
+
+    const getValue = (type: Intl.DateTimeFormatPartTypes) =>
+      parts.find((part) => part.type === type)?.value ?? "";
+    const getNumber = (type: Intl.DateTimeFormatPartTypes) =>
+      Number(getValue(type));
+
+    // 1 BC is the year 0
+    const year =
+      getValue("era") === "BC" ? 1 - getNumber("year") : getNumber("year");
+
+    const zoned = new Date(0);
+    zoned.setUTCFullYear(year, getNumber("month") - 1, getNumber("day"));
+
+    return zoned.setUTCHours(
+      getNumber("hour") % 24, // midnight can be formatted as 24
+      getNumber("minute"),
+      getNumber("second")
+    );
   }
 
   private static getDayPeriod(locale: string, hour: number): string {

@@ -201,6 +201,28 @@ describe('Date13TimeFormat', () => {
     expect(text).toBe('2025 15');
   });
 
+  it.each([
+    [{ hour: 'numeric', minute: '2-digit', hour12: true }, '3:04 PM'],
+    [{ hour: 'numeric', hour12: true }, '3 PM'],
+    [{ hour: '2-digit', minute: '2-digit', hour12: false }, '15:04'],
+    [
+      { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false },
+      '15:04:05',
+    ],
+    [{ minute: '2-digit', second: '2-digit' }, '04:05'],
+  ] as [Intl.DateTimeFormatOptions, string][])(
+    'should separate time parts with colon %j',
+    (options, expected) => {
+      const d = new Date13(Date13.UTC(2025, 12, 5, 15, 4, 5));
+      const text = new Date13TimeFormat('en', {
+        ...options,
+        timeZone: 'UTC',
+      }).format(d as unknown as Date);
+
+      expect(text).toBe(expected);
+    }
+  );
+
   it('should not print objects in toString', () => {
     expect(new Date13(0).toString()).not.toContain('[object');
   });
